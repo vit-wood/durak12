@@ -1,0 +1,317 @@
+# Консольный «Дурак с друзьями» — хост/клиент, без SFML, только стандартная библиотека
+# Сохраняю как durak_console.cpp (отдельный файл от SFML-версии)
+code = r'''// durak_console.cpp — «Дурак с друзьями» (консоль, хост/клиент, только STL)
+// Сборка: g++ -std=c++17 durak_console.cpp -lpthread -o durak_console
+// Запуск хоста:     ./durak_console host 0.0.0.0 9000 8 52 podkidnoy
+// Запуск клиента:   ./durak_console client 127.0.0.1 9000 "Ваше имя" photo.png
+// Вариации колод: 20 24 32 36 52. Игроки: 2..8. Режим: podkidnoy / perevodnoy
+
+#include <iostream>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <sstream>
+#include <random>
+#include <map>
+#include <cstring>
+
+#ifdef _WIN32
+  #include <winsock2.h>
+  #pragma comment(lib, "ws2_32.lib")
+  #define close_socket closesocket
+  #define SOCKET_ERR SOCKET_ERROR
+#else
+  #include <sys/socket.h>
+  #include <netinet/in.h>
+  #include <arpa/inet.h>
+  #include <unistd.h>
+  #define close_socket close
+  #define SOCKET_ERR -1
+  typedef int SOCKET;
+#endif
+
+using namespace std;
+
+const vector<string> SUITS = {"S","H","D","C"};
+const vector<string> RANKS = {"2","3","4","5","6","7","8","9","10","J","Q","K","A"};
+const map<string,int> RANK_ORDER = {{"2",0},{"3",1},{"4",2},{"5",3},{"6",4},{"7",5},
+    {"8",6},{"9",7},{"10",8},{"J",9},{"Q",10},{"K",11},{"A",12}};
+const map<string,int> SUIT_ORDER = {{"S",0},{"H",1},{"D",2},{"C",3}};
+const vector<int> DECK_SIZES = {20, 24, 32, 36, 52};
+
+struct Card { string suit, rank; };
+string cardName(const Card& c){ return c.rank + c.suit; }
+bool cardLess(const Card& a, const Card& b){
+    return make_pair(SUIT_ORDER.at(a.suit), RANK_ORDER.at(a.rank)) <
+           make_pair(SUIT_ORDER.at(b.suit), RANK_ORDER.at(b.rank));
+}
+
+vector<Card> makeDeck(int deckSize){
+    vector<Card> full;
+    for(auto& s: SUITS) for(auto& r: RANKS) full.push_back({s,r});
+    int keep = deckSize;
+    auto it = find(DECK_SIZES.begin(), DECK_SIZES.end(), deckSize);
+    if(it == DECK_SIZES.end()) keep = 36;
+    // берём старшие `keep` карт из 52
+    vector<Card> d(full.end()-keep, full.end());
+    return d;
+}
+
+// ---------- состояние ----------
+struct GameState {
+    string phase = "lobby";
+    vector<vector<string>> players;   // карты каждого игрока
+    vector<pair<string,string>> table;
+    vector<string> deck;
+    string trump;
+    int attacker = 0, defender = 1;
+    bool beat = false;
+    string winner;
+    string mode = "podkidnoy";
+};
+
+mutex g_mtx;
+atomic<bool> g_running{true};
+
+// ---------- сервер ----------
+class DurakServer{
+public:
+    int port, maxPlayers, deckSize, cardsPerHand;
+    string mode;
+    SOCKET listener = INVALID_SOCKET;
+    vector<SOCKET> clients;
+    map<SOCKET, string> names;
+    map<SOCKET, bool> ready;
+    GameState st;
+
+    DurakServer(int p, int mp, int ds, string md, int cph)
+        :port(p),maxPlayers(mp),deckSize(ds),mode(md),cardsPerHand(cph){}
+
+    bool start(){
+        listener = socket(AF_INET, SOCK_STREAM, 0);
+        int opt = 1; setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, (char*)&opt, sizeof(opt));
+        sockaddr_in addr{}; addr.sin_family=AF_INET; addr.sin_port=htons(port);
+        addr.sin_addr.s_addr = INADDR_ANY;
+        if(bind(listener, (sockaddr*)&addr, sizeof(addr)) < 0){ perror("bind"); return false; }
+        listen(listener, 8);
+        cout << "[хост] порт " << port << " игроков " << maxPlayers
+             << " колода " << deckSize << " режим " << mode << endl;
+        thread t(&DurakServer::acceptLoop, this); t.detach();
+        return true;
+    }
+
+    void acceptLoop(){
+        while(g_running){
+            sockaddr_in cl{}; socklen_t len=sizeof(cl);
+            SOCKET s = accept(listener, (sockaddr*)&cl, &len);
+            if(s==INVALID_SOCKET) continue;
+            lock_guard<mutex> lk(g_mtx);
+            if((int)clients.size() >= maxPlayers){
+                string msg = "{\"type\":\"full\"}\n"; send(s,msg.c_str(),msg.size(),0);
+                close_socket(s); continue;
+            }
+            clients.push_back(s);
+            thread(&DurakServer::handle, this, s).detach();
+        }
+    }
+
+    void handle(SOCKET s){
+        char buf[8192]; string acc;
+        while(g_running){
+            int r = recv(s, buf, sizeof(buf), 0);
+            if(r<=0) break;
+            acc.append(buf, r);
+            size_t nl;
+            while((nl=acc.find('\n'))!=string::npos){
+                string line = acc.substr(0,nl); acc.erase(0,nl+1);
+                lock_guard<mutex> lk(g_mtx);
+                apply(s, line);
+                broadcast();
+            }
+        }
+        lock_guard<mutex> lk(g_mtx);
+        names.erase(s); ready.erase(s);
+        clients.erase(remove(clients.begin(),clients.end(),s), clients.end());
+        rebuildPlayers();
+        broadcast();
+        close_socket(s);
+    }
+
+    void rebuildPlayers(){
+        st.players.clear();
+        for(size_t i=0;i<clients.size();++i) st.players.push_back(vector<string>());
+    }
+
+    void startGame(){
+        if(st.players.size()<2) return;
+        auto deck = makeDeck(deckSize);
+        shuffle(deck.begin(), deck.end(), mt19937(random_device()()));
+        for(auto& pl: st.players){
+            pl.clear();
+            for(int i=0;i<cardsPerHand && !deck.empty();++i){
+                pl.push_back(cardName(deck.back())); deck.pop_back();
+            }
+            sort(pl.begin(), pl.end());
+        }
+        st.deck.clear();
+        for(auto& c: deck) st.deck.push_back(cardName(c));
+        st.trump = deck.empty() ? "AS" : cardName(deck.back());
+        st.attacker=0; st.defender=1%(int)st.players.size();
+        st.table.clear(); st.beat=false; st.phase="play";
+    }
+
+    void apply(SOCKET s, const string& line){
+        string type, arg; size_t p=line.find('|');
+        type = line.substr(0,p);
+        if(p!=string::npos) arg = line.substr(p+1);
+        auto it = find(clients.begin(), clients.end(), s);
+        if(it==clients.end()) return;
+        int idx = int(distance(clients.begin(), it));
+        if(type=="name"){ names[s]=arg; st.mode=mode; }
+        else if(type=="ready"){
+            ready[s]=true;
+            bool allReady=true;
+            for(auto& kv: ready) allReady &= kv.second;
+            if(allReady && clients.size()>=2) startGame();
+        } else if(type=="play" && st.phase=="play"){
+            auto& hand = st.players[idx];
+            auto f = find(hand.begin(), hand.end(), arg);
+            if(f!=hand.end()){ hand.erase(f); st.table.push_back({arg,""}); }
+        } else if(type=="beat" && st.phase=="play"){
+            auto& hand = st.players[idx];
+            auto f = find(hand.begin(), hand.end(), arg);
+            if(!st.table.empty() && st.table.back().second=="" && f!=hand.end()){
+                hand.erase(f); st.table.back().second=arg;
+                bool closed=true;
+                for(auto& pr: st.table) if(pr.second=="") closed=false;
+                if(closed) st.beat=true;
+            }
+        } else if(type=="take" && st.phase=="play" && idx==st.defender){
+            for(auto& pr: st.table){ st.players[idx].push_back(pr.first);
+                if(pr.second!="") st.players[idx].push_back(pr.second); }
+            sort(st.players[idx].begin(), st.players[idx].end());
+            st.table.clear(); st.beat=false; nextTurn();
+        } else if(type=="pass" && st.phase=="play" && idx==st.attacker){
+            nextTurn();
+        }
+    }
+
+    void nextTurn(){
+        int n=(int)st.players.size();
+        st.attacker=(st.attacker+1)%n; st.defender=(st.defender+1)%n;
+        st.table.clear(); st.beat=false;
+        for(int i=0;i<n;++i){
+            int need = cardsPerHand - (int)st.players[i].size();
+            while(need>0 && !st.deck.empty()){
+                st.players[i].push_back(st.deck.back()); st.deck.pop_back(); --need;
+            }
+            sort(st.players[i].begin(), st.players[i].end());
+        }
+        vector<int> alive;
+        for(int i=0;i<n;++i) if(!st.players[i].empty()) alive.push_back(i);
+        if(alive.size()==1){ st.winner = "Игрок "+to_string(alive[0]+1); st.phase="over"; }
+    }
+
+    void broadcast(){
+        ostringstream oss;
+        oss<<"{\"type\":\"state\",\"phase\":\""<<st.phase<<"\",\"trump\":\""<<st.trump
+           <<"\",\"attacker\":"<<st.attacker<<",\"beat\":"<<(st.beat?"true":"false")
+           <<",\"table\":[";
+        for(size_t i=0;i<st.table.size();++i){
+            oss<<"[\""<<st.table[i].first<<"\",\""<<st.table[i].second<<"\"]";
+            if(i+1<st.table.size()) oss<<",";
+        }
+        oss<<"],\"players\":[";
+        for(size_t i=0;i<st.players.size();++i){
+            oss<<"["; for(size_t j=0;j<st.players[i].size();++j){
+                oss<<"\""<<st.players[i][j]<<"\"";
+                if(j+1<st.players[i].size()) oss<<",";
+            }
+            oss<<"]"; if(i+1<st.players.size()) oss<<",";
+        }
+        oss<<"]}\n";
+        string msg=oss.str();
+        for(SOCKET s: clients){ send(s,msg.c_str(),msg.size(),0); }
+    }
+};
+
+// ---------- клиент ----------
+SOCKET g_sock = INVALID_SOCKET;
+atomic<bool> g_done{false};
+
+void clientRecvLoop(SOCKET s){
+    char buf[8192]; string acc;
+    while(!g_done){
+        int r = recv(s, buf, sizeof(buf), 0);
+        if(r<=0) break;
+        acc.append(buf, r);
+        size_t nl;
+        while((nl=acc.find('\n'))!=string::npos){
+            string line = acc.substr(0,nl); acc.erase(0,nl+1);
+            cout << "[сервер] " << line << endl;   // в реальном UI — разбор JSON
+        }
+    }
+}
+
+bool clientConnect(const string& host, int port, const string& name, const string& photo){
+    g_sock = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in addr{}; addr.sin_family=AF_INET; addr.sin_port=htons(port);
+    inet_pton(AF_INET, host.c_str(), &addr.sin_addr);
+    if(connect(g_sock,(sockaddr*)&addr,sizeof(addr))<0){ perror("connect"); return false; }
+    string hello = "name|"+name+"\n";
+    send(g_sock, hello.c_str(), hello.size(), 0);
+    string ready = "ready|1\n";
+    send(g_sock, ready.c_str(), ready.size(), 0);
+    thread t(clientRecvLoop, g_sock); t.detach();
+    return true;
+}
+
+// ---------- main ----------
+int main(int argc, char** argv){
+    #ifdef _WIN32
+    WSADATA wsa; WSAStartup(MAKEWORD(2,2), &wsa);
+    #endif
+    if(argc>=2 && string(argv[1])=="host"){
+        int port=9000, players=2, deck=36, cph=6; string mode="podkidnoy";
+        if(argc>=3) port=atoi(argv[2]);
+        if(argc>=4) players=atoi(argv[3]);
+        if(argc>=5) deck=atoi(argv[4]);
+        if(argc>=6) mode=argv[5];
+        if(argc>=7) cph=atoi(argv[6]);
+        players = max(2,min(8,players));
+        DurakServer srv(port,players,deck,mode,cph);
+        srv.start();
+        cout << "Хост запущен. Нажмите Enter для выхода.\n";
+        cin.get();
+        g_running=false; close_socket(srv.listener);
+    } else if(argc>=2 && string(argv[1])=="client"){
+        string host="127.0.0.1"; int port=9000; string name="Игрок", photo="";
+        if(argc>=3) host=argv[2];
+        if(argc>=4) port=atoi(argv[3]);
+        if(argc>=5) name=argv[4];
+        if(argc>=6) photo=argv[5];
+        if(clientConnect(host,port,name,photo)){
+            cout << "Подключены. Команды: play|<карта>  beat|<карта>  take  pass\n";
+            string line;
+            while(getline(cin,line) && !g_done){
+                line += "\n"; send(g_sock,line.c_str(),line.size(),0);
+            }
+        }
+        close_socket(g_sock);
+    } else {
+        cout << "Использование:\n"
+             << "  ./durak_console host <порт> <игроки 2-8> <колода 20/24/32/36/52> <режим> <карт на руки>\n"
+             << "  ./durak_console client <ip> <порт> <ник> <фото>\n";
+    }
+    #ifdef _WIN32
+    WSACleanup();
+    #endif
+    return 0;
+}
+'''
+with open("./durak_console.cpp", "w", encoding="utf-8") as f:
+    f.write(code)
+print("written", len(code))
