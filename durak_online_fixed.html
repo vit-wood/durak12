@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Дурак Онлайн — Премиум стол</title>
+<style>
+  :root { --felt-center:#166534; --felt-edge:#052e16; --gold:#f59e0b; --gold-light:#fde047;
+          --card-w:76px; --card-h:112px; }
+  * { box-sizing:border-box; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; }
+  body { margin:0; background:radial-gradient(circle at 50% 45%,var(--felt-center) 0%,#0d4723 55%,var(--felt-edge) 100%);
+         color:#f8fafc; display:flex; flex-direction:column; min-height:100vh; user-select:none; overflow-x:hidden; }
+  button { background:linear-gradient(180deg,#fbbf24 0%,#d97706 100%); color:#1c1917; border:1px solid #fef08a;
+           padding:10px 20px; border-radius:10px; font-weight:800; cursor:pointer; font-size:14px; letter-spacing:.3px;
+           box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.4); transition:all .15s ease; }
+  button:hover:not(:disabled){ transform:translateY(-2px); box-shadow:0 6px 16px rgba(245,158,11,.4); filter:brightness(1.06); }
+  button:active:not(:disabled){ transform:translateY(0); }
+  button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
+  input,select{ padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.2); background:rgba(15,23,42,.55);
+                color:#fff; font-size:14px; outline:none; }
+  input:focus,select:focus{ border-color:var(--gold); }
+  input[type="text"]{ width:210px; }
+  #lobby{ margin:auto; background:rgba(6,36,18,.78); backdrop-filter:blur(12px); border:1px solid rgba(250,204,21,.28);
+          box-shadow:0 20px 50px rgba(0,0,0,.6); padding:28px; border-radius:22px; text-align:center; max-width:460px; width:92%; }
+  #lobby h2{ margin:0 0 6px; font-size:26px; background:linear-gradient(90deg,#fef08a,#f59e0b);
+             -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .profile-setup{ display:flex; flex-direction:column; align-items:center; gap:10px; background:rgba(0,0,0,.25);
+                  border:1px solid rgba(255,255,255,.08); padding:16px; border-radius:14px; margin-bottom:14px; }
+  .avatar-picker{ position:relative; width:82px; height:82px; border-radius:50%;
+                  background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
+                  border:2px dashed rgba(250,204,21,.5); display:flex; align-items:center; justify-content:center;
+                  cursor:pointer; overflow:hidden; transition:.2s; box-shadow:0 6px 16px rgba(0,0,0,.4); }
+  .avatar-picker:hover{ border-color:var(--gold-light); transform:scale(1.04); }
+  .avatar-picker img{ width:100%; height:100%; object-fit:cover; }
+  .avatar-hint{ font-size:12px; color:#cbd5e1; }
+  .avatar-sm{ width:36px; height:36px; border-radius:50%; object-fit:cover;
+              background:linear-gradient(135deg,#334155,#0f172a); flex-shrink:0; display:inline-flex;
+              align-items:center; justify-content:center; font-weight:800; font-size:14px; color:var(--gold-light);
+              border:2px solid rgba(250,204,21,.45); box-shadow:0 2px 6px rgba(0,0,0,.4); }
+  .row{ display:flex; gap:8px; justify-content:center; margin-top:12px; flex-wrap:wrap; }
+  .settings-box{ background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.1); padding:12px 14px;
+                 border-radius:12px; margin-top:14px; text-align:left; font-size:14px; }
+  .setting-row{ display:flex; justify-content:space-between; align-items:center; margin:8px 0; }
+  .setting-row select{ padding:6px 10px; font-size:13px; font-weight:600; }
+  #player-list{ list-style:none; padding:10px 14px; margin:14px 0; text-align:left; background:rgba(0,0,0,.25);
+                border-radius:12px; border:1px solid rgba(255,255,255,.08); }
+  #player-list li{ padding:7px 0; border-bottom:1px solid rgba(255,255,255,.08); display:flex; align-items:center; gap:10px; }
+  #player-list li:last-child{ border:none; }
+  #game{ display:none; flex-direction:column; height:100vh; justify-content:space-between; padding:12px; gap:8px; }
+  #opponents{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }
+  .opp-badge{ background:rgba(6,32,16,.72); backdrop-filter:blur(8px); padding:7px 14px; border-radius:14px;
+              font-size:13px; border:2px solid rgba(255,255,255,.12); display:flex; align-items:center; gap:10px;
+              box-shadow:0 4px 12px rgba(0,0,0,.35); transition:.2s; }
+  .opp-badge.attacker{ border-color:#ef4444; box-shadow:0 0 14px rgba(239,68,68,.45); }
+  .opp-badge.defender{ border-color:#38bdf8; box-shadow:0 0 14px rgba(56,189,248,.45); }
+  .opp-badge.out{ opacity:.45; filter:grayscale(.7); }
+  #center-area{ display:flex; align-items:center; justify-content:space-between; flex:1; gap:16px; padding:4px 8px; }
+  #deck-box{ display:flex; flex-direction:column; align-items:center; gap:8px; background:rgba(5,28,14,.65);
+             backdrop-filter:blur(8px); border:1px solid rgba(250,204,21,.25); padding:12px 14px; border-radius:16px;
+             min-width:124px; box-shadow:0 8px 20px rgba(0,0,0,.4); }
+  .mode-pill{ background:rgba(250,204,21,.16); color:var(--gold-light); border:1px solid rgba(250,204,21,.35);
+              padding:2px 10px; border-radius:20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  .deck-visual{ position:relative; width:96px; height:116px; display:flex; align-items:center; justify-content:center; }
+  .card-back{ position:absolute; left:6px; width:66px; height:98px; border-radius:9px;
+              background:linear-gradient(135deg,#991b1b 0%,#450a0a 100%); border:3px solid #fff;
+              box-shadow:-2px 2px 0 #cbd5e1,-4px 4px 0 #94a3b8,0 6px 14px rgba(0,0,0,.6);
+              display:flex; align-items:center; justify-content:center; }
+  .card-back::after{ content:''; width:50px; height:82px; border-radius:5px; border:1px dashed rgba(253,224,71,.6);
+                     background-image:radial-gradient(rgba(253,224,71,.25) 1.5px,transparent 1.5px); background-size:8px 8px; }
+  .deck-counter-badge{ position:absolute; z-index:3; background:rgba(15,23,42,.88); color:#fff; font-weight:800;
+                       font-size:14px; padding:3px 9px; border-radius:12px; border:1px solid var(--gold); box-shadow:0 2px 8px rgba(0,0,0,.6); }
+  #table-cards{ flex:1; height:100%; min-height:210px; display:flex; flex-wrap:wrap; gap:18px; justify-content:center;
+                align-items:center; background:radial-gradient(ellipse at center,rgba(255,255,255,.06) 0%,rgba(0,0,0,.18) 100%);
+                border-radius:28px; padding:20px; border:2px solid rgba(250,204,21,.22);
+                box-shadow:inset 0 0 40px rgba(0,0,0,.45),0 10px 25px rgba(0,0,0,.25); position:relative; }
+  #table-cards:empty::before{ content:'Игровой стол'; color:rgba(255,255,255,.14); font-size:22px; font-weight:800;
+                              letter-spacing:3px; text-transform:uppercase; }
+  .pair{ position:relative; width:calc(var(--card-w)+22px); height:calc(var(--card-h)+20px); animation:cardDrop .2s ease-out; }
+  .pair .card:nth-child(2){ position:absolute; top:20px; left:22px; transform:rotate(9deg); box-shadow:-3px 5px 12px rgba(0,0,0,.55); }
+  @keyframes cardDrop{ from{opacity:0;transform:scale(1.12) translateY(-10px);} to{opacity:1;transform:scale(1) translateY(0);} }
+  .card{ width:var(--card-w); height:var(--card-h); background:linear-gradient(165deg,#ffffff 0%,#f8f5ec 100%);
+         color:#1e293b; border-radius:10px; border:1px solid #cbd5e1; display:flex; flex-direction:column;
+         justify-content:space-between; padding:5px 6px; font-weight:800; box-shadow:0 4px 10px rgba(0,0,0,.45),inset 0 0 0 1px #fff;
+         cursor:pointer; transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s; flex-shrink:0; position:relative; }
+  .card::before{ content:''; position:absolute; inset:4px; border:1px solid rgba(148,163,184,.22); border-radius:6px; pointer-events:none; }
+  .card.red{ color:#dc2626; }
+  .card.joker{ color:#6b21a8; background:linear-gradient(145deg,#fdf4ff 0%,#f3e8ff 100%); border:2px solid #c084fc; }
+  .card.trump-highlight{ box-shadow:0 4px 12px rgba(0,0,0,.45),0 0 0 2px #facc15; }
+  .card-corner{ display:flex; flex-direction:column; align-items:center; line-height:1; width:18px; z-index:1; }
+  .card-rank{ font-size:15px; letter-spacing:-.5px; }
+  .card-suit-sm{ font-size:13px; margin-top:1px; }
+  .card-corner.bottom{ align-self:flex-end; transform:rotate(180deg); }
+  .card-center{ font-size:30px; align-self:center; line-height:1; filter:drop-shadow(0 1px 1px rgba(0,0,0,.1)); z-index:1; }
+  .card-center.face{ font-size:28px; }
+  #my-hand{ display:flex; justify-content:center; align-items:flex-end; overflow-x:auto; max-width:100%;
+            padding:18px 16px 6px; min-height:136px; }
+  #my-hand .card{ margin-left:-14px; }
+  #my-hand .card:first-child{ margin-left:0; }
+  #my-hand .card:hover{ transform:translateY(-16px) scale(1.06); z-index:20; box-shadow:0 12px 22px rgba(0,0,0,.65); }
+  #bottom-area{ display:flex; flex-direction:column; align-items:center; gap:8px;
+                background:linear-gradient(180deg,rgba(5,28,14,.65) 0%,rgba(3,18,9,.85) 100%); backdrop-filter:blur(10px);
+                border-top:1px solid rgba(250,204,21,.25); padding:10px 12px 8px; border-radius:20px 20px 14px 14px;
+                box-shadow:0 -6px 24px rgba(0,0,0,.4); }
+  .my-header{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:center; }
+  #status-bar{ font-size:15px; font-weight:700; color:var(--gold-light); background:rgba(0,0,0,.35); padding:6px 16px;
+               border-radius:20px; border:1px solid rgba(250,204,21,.25); text-align:center; }
+  .controls{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .btn-danger{ background:linear-gradient(180deg,#ef4444 0%,#b91c1c 100%); color:#fff; border-color:#fca5a5; }
+  .btn-purple{ background:linear-gradient(180deg,#a855f7 0%,#6b21a8 100%); color:#fff; border-color:#e9d5ff; }
+  .btn-transfer-active{ box-shadow:0 0 0 3px #fff,0 0 18px #c084fc !important; transform:scale(1.04); }
+  @media (max-width:600px){ :root{ --card-w:62px; --card-h:92px; } #my-hand .card{ margin-left:-18px; }
+    #center-area{ flex-direction:column; gap:8px; } #deck-box{ flex-direction:row; width:100%; justify-content:space-around; padding:8px; }
+    .deck-visual{ height:96px; } }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h2>&#x1F0CF; Дурак Онлайн</h2>
+  <p id="lib-status" style="font-size:13px; color:#fde047; margin-top:0;">Загрузка сетевого модуля...</p>
+  <div class="profile-setup">
+    <label class="avatar-picker" title="Выбрать фото профиля">
+      <img id="avatar-preview" style="display:none;" alt="Аватар">
+      <span id="avatar-placeholder" style="font-size:28px;">&#x1F4F7;</span>
+      <input type="file" id="avatar-input" accept="image/*" style="display:none;">
+    </label>
+    <div class="avatar-hint">Нажми на кружок, чтобы выбрать фото</div>
+    <input type="text" id="nickname" placeholder="Введи свой никнейм" maxlength="16">
+  </div>
+  <div class="row">
+    <button id="btn-create" disabled>Создать комнату</button>
+  </div>
+  <div class="row" id="join-box">
+    <input type="text" id="room-input" placeholder="ID комнаты">
+    <button id="btn-join" disabled>Войти</button>
+  </div>
+  <div id="room-info" style="display:none; margin-top:16px;">
+    <div style="font-size:13px; color:#cbd5e1;">Отправь ссылку друзьям:</div>
+    <div class="row">
+      <input type="text" id="share-link" readonly style="width:230px; font-size:13px;">
+      <button id="btn-copy">Копировать</button>
+    </div>
+    <div id="host-settings" class="settings-box" style="display:none;">
+      <div style="font-weight:700; margin-bottom:6px; color:#fde047;">&#x2699;&#xFE0F; Настройки стола:</div>
+      <div class="setting-row"><label for="opt-mode">Режим игры:</label><select id="opt-mode">
+        <option value="podkidnoy" selected>Подкидной</option><option value="perevodnoy">Переводной</option></select></div>
+      <div class="setting-row"><label for="opt-players">Максимум игроков:</label><select id="opt-players">
+        <option value="2">2 игрока</option><option value="3">3 игрока</option><option value="4" selected>4 игрока</option>
+        <option value="5">5 игроков</option><option value="6">6 игроков</option><option value="7">7 игроков</option>
+        <option value="8">8 игроков</option></select></div>
+      <div class="setting-row"><label for="opt-deck">Размер колоды:</label><select id="opt-deck">
+        <option value="36">36 карт (от 6 до туза)</option><option value="52" selected>52 карты (от 2 до туза)</option>
+        <option value="56">56 карт (52 + 4 джокера)</option></select></div>
+    </div>
+    <div id="guest-settings" class="settings-box" style="display:none;"></div>
+    <ul id="player-list"></ul>
+    <button id="btn-start" style="display:none; width:100%;">Начать игру</button>
+    <div id="wait-msg" style="display:none; font-size:14px; opacity:.85;">Ждём, пока создатель начнёт игру...</div>
+  </div>
+</div>
+
+<div id="game">
+  <div id="opponents"></div>
+  <div id="center-area">
+    <div id="deck-box">
+      <div class="mode-pill" id="game-mode-badge">Подкидной</div>
+      <div class="deck-visual" id="deck-visual"></div>
+      <div style="font-size:12px; color:#cbd5e1;">Козырь: <b id="trump-suit" style="font-size:16px; color:#fff;"></b></div>
+    </div>
+    <div id="table-cards"></div>
+  </div>
+  <div id="bottom-area">
+    <div class="my-header"><div id="my-avatar-box"></div><div id="status-bar">Ожидание хода...</div></div>
+    <div class="controls">
+      <button id="btn-transfer" class="btn-purple" style="display:none;">Перевести</button>
+      <button id="btn-bito" style="display:none;">Бито</button>
+      <button id="btn-take" class="btn-danger" style="display:none;">Беру</button>
+      <button id="btn-restart" style="display:none;">Сыграть ещё раз</button>
+    </div>
+    <div id="my-hand"></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+'use strict';
+
+// --- Константы ---
+const SUITS = ['\u2660','\u2663','\u2665','\u2666'];
+const RANKS_36 = ['6','7','8','9','10','J','Q','K','A'];
+const RANKS_52 = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const ALL_RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A','JOKER'];
+const RANK_VAL = Object.fromEntries(ALL_RANKS.map((r,i)=>[r,i]));
+
+// --- Состояние ---
+let peer=null, isHost=false, myId='', myName='', myAvatar='';
+let connections={}, hostConn=null, transferModeArmed=false;
+let state={ started:false, gameMode:'podkidnoy', maxPlayers:4, deckSize:52, players:[],
+            deck:[], trump:null, table:[], attackerIdx:0, defenderIdx:1, passedIds:[],
+            taking:false, winnerMsg:'' };
+
+// --- Загрузка PeerJS ---
+(function loadPeerJS(){
+  const s=document.createElement('script');
+  s.src=['https:','','unpkg.com','peerjs@1.5.4','dist','peerjs.min.js'].join('/');
+  s.onload=()=>{
+    const st=document.getElementById('lib-status');
+    if(st){ st.textContent='Готово к подключению'; st.style.color='#86efac'; }
+    document.getElementById('btn-create').disabled=false;
+    document.getElementById('btn-join').disabled=false;
+  };
+  s.onerror=()=>{
+    const st=document.getElementById('lib-status');
+    if(st){ st.textContent='Ошибка загрузки сети. Обнови страницу.'; st.style.color='#fca5a5'; }
+  };
+  document.head.appendChild(s);
+})();
+
+// --- Ник / фото ---
+try{
+  const savedNick=localStorage.getItem('durak_nick');
+  const savedAvatar=localStorage.getItem('durak_avatar');
+  if(savedNick) document.getElementById('nickname').value=savedNick;
+  if(savedAvatar){ myAvatar=savedAvatar; const prev=document.getElementById('avatar-preview');
+    prev.src=myAvatar; prev.style.display='block'; document.getElementById('avatar-placeholder').style.display='none'; }
+}catch(e){}
+
+document.getElementById('avatar-input').onchange=(e)=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=(ev)=>{ const img=new Image();
+    img.onload=()=>{ const canvas=document.createElement('canvas'); const size=96;
+      canvas.width=size; canvas.height=size; const ctx=canvas.getContext('2d');
+      const minSide=Math.min(img.width,img.height);
+      const sx=(img.width-minSide)/2, sy=(img.height-minSide)/2;
+      ctx.drawImage(img,sx,sy,minSide,minSide,0,0,size,size);
+      myAvatar=canvas.toDataURL('image/jpeg',.75);
+      const prev=document.getElementById('avatar-preview');
+      prev.src=myAvatar; prev.style.display='block'; document.getElementById('avatar-placeholder').style.display='none';
+      try{ localStorage.setItem('durak_avatar',myAvatar); }catch(err){}
+    }; img.src=ev.target.result; };
+  reader.readAsDataURL(file);
+};
+
+const urlParams=new URLSearchParams(window.location.search);
+if(urlParams.get('room')) document.getElementById('room-input').value=urlParams.get('room');
+
+function getNick(){ const val=document.getElementById('nickname').value.trim();
+  const nick=val||'Игрок_'+Math.floor(100+Math.random()*899);
+  try{ localStorage.setItem('durak_nick',nick); }catch(e){} return nick; }
+
+function renderAvatarHTML(player){
+  if(player.avatar) return `<img class="avatar-sm" src="${player.avatar}" alt="">`;
+  const letter=(player.name||'?').charAt(0).toUpperCase();
+  return `<div class="avatar-sm">${letter}</div>`;
+}
+
+// --- Сортировка руки (по масти, рангу; козыри в конце) ---
+function sortHand(hand, trumpSuit){
+  if(!hand) return;
+  hand.sort((a,b)=>{
+    if(a.isJoker && !b.isJoker) return 1; if(!a.isJoker && b.isJoker) return -1; if(a.isJoker && b.isJoker) return 0;
+    const aTrump=a.suit===trumpSuit, bTrump=b.suit===trumpSuit;
+    if(aTrump && !bTrump) return 1; if(!aTrump && bTrump) return -1;
+    if(a.suit!==b.suit) return SUITS.indexOf(a.suit)-SUITS.indexOf(b.suit);
+    return a.val-b.val;
+  });
+}
+
+// --- Создание / вход ---
+document.getElementById('btn-create').onclick=()=>{
+  myName=getNick(); isHost=true;
+  const shortId='durak-'+Math.random().toString(36).substring(2,7);
+  peer=new Peer(shortId);
+  peer.on('open',(id)=>{ myId=id;
+    state.players.push({ id:myId, name:myName, avatar:myAvatar, hand:[], out:false });
+    showRoomUI(id); document.getElementById('host-settings').style.display='block';
+    document.getElementById('btn-start').style.display='block'; syncSettingsFromUI(); });
+  peer.on('connection',(conn)=>{
+    conn.on('open',()=>{
+      if(state.started || state.players.length>=state.maxPlayers){
+        conn.send({type:'ERROR',msg:`Комната полна (лимит: ${state.maxPlayers}) или игра уже идёт`});
+        setTimeout(()=>conn.close(),500); return; }
+      connections[conn.peer]=conn; });
+    conn.on('data',(data)=>handleClientAction(conn.peer,data));
+    conn.on('close',()=>{ delete connections[conn.peer];
+      if(!state.started){ state.players=state.players.filter(p=>p.id!==conn.peer); broadcastState(); } });
+  });
+  peer.on('error',(e)=>{ console.error('peer error',e); });
+};
+
+function syncSettingsFromUI(){ if(!isHost) return;
+  state.gameMode=document.getElementById('opt-mode').value;
+  state.maxPlayers=parseInt(document.getElementById('opt-players').value,10);
+  state.deckSize=parseInt(document.getElementById('opt-deck').value,10);
+  broadcastState(); }
+document.getElementById('opt-mode').onchange=syncSettingsFromUI;
+document.getElementById('opt-players').onchange=syncSettingsFromUI;
+document.getElementById('opt-deck').onchange=syncSettingsFromUI;
+
+document.getElementById('btn-join').onclick=()=>{
+  const roomId=document.getElementById('room-input').value.trim();
+  if(!roomId) return alert('Введи ID комнаты!');
+  myName=getNick(); isHost=false;
+  peer=new Peer();
+  peer.on('open',(id)=>{ myId=id;
+    hostConn=peer.connect(roomId);
+    hostConn.on('open',()=>{ hostConn.send({type:'JOIN',name:myName,avatar:myAvatar});
+      showRoomUI(roomId); document.getElementById('guest-settings').style.display='block';
+      document.getElementById('wait-msg').style.display='block'; });
+    hostConn.on('data',(data)=>{ if(data.type==='ERROR') return alert(data.msg);
+      if(data.type==='STATE'){ state=data.state; transferModeArmed=false;
+        if(!state.started) updateLobbyUI(); else renderGame(); } });
+    hostConn.on('close',()=>{ alert('Соединение с комнатой потеряно.'); }); });
+  peer.on('error',(e)=>{ console.error('peer error',e); });
+};
+
+function showRoomUI(roomId){
+  document.querySelector('.profile-setup').style.display='none';
+  document.getElementById('btn-create').style.display='none';
+  document.getElementById('join-box').style.display='none';
+  document.getElementById('room-info').style.display='block';
+  const link=`${location.origin}${location.pathname}?room=${roomId}`;
+  document.getElementById('share-link').value=link;
+}
+document.getElementById('btn-copy').onclick=()=>{
+  const inp=document.getElementById('share-link'); inp.select();
+  navigator.clipboard.writeText(inp.value); alert('Ссылка скопирована!'); };
+
+function updateLobbyUI(){
+  const ul=document.getElementById('player-list');
+  ul.innerHTML=`<div style="font-size:12px; color:#fde047; margin-bottom:6px;">Игроков в лобби: ${state.players.length} из ${state.maxPlayers}</div>`+
+    state.players.map((p,i)=>`<li>${renderAvatarHTML(p)}<span><b>${i+1}. ${p.name}</b> ${p.id===myId?'<span style="color:#fde047;">(Вы)</span>':''}</span></li>`).join('');
+  if(!isHost){ const modeLabel=state.gameMode==='perevodnoy'?'Переводной':'Подкидной';
+    const deckLabel=state.deckSize===56?'56 карт (с джокерами)':`${state.deckSize} карт`;
+    document.getElementById('guest-settings').innerHTML=`&#x2699;&#xFE0F; <b>Настройки стола:</b> ${modeLabel} &bull; до ${state.maxPlayers} игроков &bull; ${deckLabel}`; }
+}
+
+// --- Логика игры ---
+document.getElementById('btn-start').onclick=()=>{
+  if(state.players.length<2) return alert('Нужно минимум 2 игрока!');
+  if(state.players.length>state.maxPlayers) return alert(`Игроков в комнате (${state.players.length}) больше выбранного лимита (${state.maxPlayers})!`);
+  startGame(); };
+document.getElementById('btn-restart').onclick=()=>{ if(isHost) startGame(); };
+
+function createDeck(size){
+  let d=[]; const ranks=size===36?RANKS_36:RANKS_52;
+  for(let s of SUITS) for(let r of ranks) d.push({suit:s,rank:r,val:RANK_VAL[r]});
+  if(size===56){ for(let k=0;k<4;k++) d.push({suit:'\u1F0CF',rank:'JOKER',val:RANK_VAL['JOKER'],isJoker:true}); }
+  for(let i=d.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+  if(d[0].isJoker){ const ni=d.findIndex(c=>!c.isJoker); if(ni!==-1) [d[0],d[ni]]=[d[ni],d[0]]; }
+  return d;
+}
+
+function startGame(){
+  state.started=true; state.deck=createDeck(state.deckSize);
+  state.trump=state.deck[0]; state.table=[]; state.passedIds=[]; state.taking=false; state.winnerMsg='';
+  state.players.forEach(p=>{ p.hand=[]; p.out=false; });
+  dealCards();
+  let minTrump=99, firstIdx=0;
+  state.players.forEach((p,idx)=>{ p.hand.forEach(c=>{
+    if(!c.isJoker && c.suit===state.trump.suit && c.val<minTrump){ minTrump=c.val; firstIdx=idx; } }); });
+  state.attackerIdx=firstIdx; state.defenderIdx=getNextActiveIdx(firstIdx);
+  broadcastState();
+}
+
+function getNextActiveIdx(fromIdx){
+  const len=state.players.length;
+  for(let i=1;i<=len;i++){ const idx=(fromIdx+i)%len; if(!state.players[idx].out) return idx; }
+  return fromIdx;
+}
+
+function dealCards(){
+  const order=[]; const len=state.players.length;
+  for(let i=0;i<len;i++){ const idx=(state.attackerIdx+i)%len; if(idx!==state.defenderIdx) order.push(idx); }
+  order.push(state.defenderIdx);
+  for(const idx of order){ const p=state.players[idx];
+    while(p.hand.length<6 && state.deck.length>0){ p.hand.push(state.deck.pop()); }
+    sortHand(p.hand, state.trump?state.trump.suit:null); }
+}
+
+function handleClientAction(peerId,data){
+  if(data.type==='JOIN'){
+    if(state.players.length>=state.maxPlayers) return;
+    state.players.push({ id:peerId, name:data.name, avatar:data.avatar||'', hand:[], out:false });
+    broadcastState(); return;
+  }
+  processMove(peerId,data);
+}
+
+function sendAction(action){
+  if(isHost){ transferModeArmed=false; processMove(myId,action); }
+  else if(hostConn){ hostConn.send(action); }
+}
+
+function canBeat(attCard,defCard){
+  if(attCard.isJoker) return !!defCard.isJoker;
+  if(defCard.isJoker) return true;
+  if(attCard.suit===defCard.suit) return defCard.val>attCard.val;
+  return defCard.suit===state.trump.suit && attCard.suit!==state.trump.suit;
+}
+
+function canTransferNow(defenderIdx){
+  if(state.gameMode!=='perevodnoy') return false;
+  if(state.taking || state.table.length===0) return false;
+  if(state.table.some(pair=>pair.defense!==null)) return false;
+  if(state.table[0].attack.isJoker) return false;
+  const nextDefIdx=getNextActiveIdx(defenderIdx);
+  if(nextDefIdx===defenderIdx) return false;
+  const nextDef=state.players[nextDefIdx];
+  const nextDefCards=nextDef.hand.length||0;
+  if(nextDefCards<state.table.length+1) return false;
+  const targetRank=state.table[0].attack.rank;
+  const defender=state.players[defenderIdx];
+  return defender.hand.some(c=>c.rank===targetRank && !c.isJoker);
+}
+
+function getTableRanks(){ const ranks=new Set();
+  state.table.forEach(pair=>{ ranks.add(pair.attack.rank); if(pair.defense) ranks.add(pair.defense.rank); });
+  return ranks; }
+
+function processMove(playerId,action){
+  if(!state.started || state.winnerMsg) return;
+  const pIdx=state.players.findIndex(p=>p.id===playerId);
+  if(pIdx===-1) return;
+  const player=state.players[pIdx];
+  const defender=state.players[state.defenderIdx];
+  sortHand(player.hand, state.trump?state.trump.suit:null);
+
+  if(action.type==='PLAY_CARD'){
+    const card=player.hand[action.cardIdx]; if(!card) return;
+    if(pIdx===state.defenderIdx && !state.taking){
+      if(action.isTransfer && canTransferNow(pIdx)){
+        const targetRank=state.table[0].attack.rank;
+        if(card.rank===targetRank && !card.isJoker){
+          state.table.push({attack:card,defense:null}); player.hand.splice(action.cardIdx,1);
+          state.passedIds=[];
+          state.attackerIdx=pIdx; state.defenderIdx=getNextActiveIdx(pIdx);
+          checkWinAndBroadcast(); return;
+        }
+      }
+      const openPair=state.table.find(pair=>!pair.defense);
+      if(openPair && canBeat(openPair.attack,card)){
+        openPair.defense=card; player.hand.splice(action.cardIdx,1); state.passedIds=[];
+      }
+    } else if(pIdx!==state.defenderIdx){
+      if(state.table.length===0 && pIdx!==state.attackerIdx) return;
+      const totalCardsOnTable=state.table.length;
+      const defenderTotalLimit=defender.hand.length+state.table.filter(x=>x.defense).length;
+      if(totalCardsOnTable>=6 || totalCardsOnTable>=defenderTotalLimit) return;
+      if(state.table.length===0 || getTableRanks().has(card.rank)){
+        state.table.push({attack:card,defense:null}); player.hand.splice(action.cardIdx,1);
+        state.passedIds=[]; checkWinAndBroadcast(); return;
+      }
+    }
+  } else if(action.type==='BITE'){
+    if(pIdx!==state.attackerIdx) return;
+    if(state.table.some(pair=>!pair.defense)) return;
+    state.table=[]; state.passedIds=[];
+    // добор: сначала защитник, потом остальные
+    for(let i=0;i<state.players.length;i++){
+      const idx=(state.defenderIdx+i)%state.players.length;
+      const p=state.players[idx];
+      while(p.hand.length<6 && state.deck.length>0){ p.hand.push(state.deck.pop()); }
+      sortHand(p.hand, state.trump?state.trump.suit:null);
+    }
+    state.attackerIdx=state.defenderIdx; state.defenderIdx=getNextActiveIdx(state.defenderIdx);
+    checkWinAndBroadcast();
+  } else if(action.type==='TAKE'){
+    if(pIdx!==state.defenderIdx) return;
+    state.table.forEach(pair=>{ player.hand.push(pair.attack); if(pair.defense) player.hand.push(pair.defense); });
+    sortHand(player.hand, state.trump?state.trump.suit:null);
+    state.table=[]; state.passedIds=[]; state.taking=false;
+    state.attackerIdx=getNextActiveIdx(state.attackerIdx);
+    state.defenderIdx=getNextActiveIdx(state.attackerIdx);
+    checkWinAndBroadcast();
+  } else if(action.type==='TRANSFER'){
+    if(pIdx!==state.defenderIdx) return;
+    if(canTransferNow(pIdx)){ transferModeArmed=true; broadcastState(); }
+  }
+}
+
+function checkWinAndBroadcast(){
+  const alive=state.players.filter(p=>p.hand.length>0 && !p.out);
+  if(alive.length===1){ state.winnerMsg='Победил: '+alive[0].name; }
+  broadcastState();
+}
+
+// --- Рассылка состояния ---
+function broadcastState(){
+  const payload={type:'STATE',state:state};
+  for(const k in connections){ try{ connections[k].send(payload); }catch(e){} }
+}
+
+// --- Отрисовка игры ---
+function renderGame(){
+  document.getElementById('lobby').style.display='none';
+  document.getElementById('game').style.display='flex';
+  document.getElementById('game-mode-badge').textContent=state.gameMode==='perevodnoy'?'Переводной':'Подкидной';
+  document.getElementById('trump-suit').textContent=state.trump?state.trump.suit:'';
+  // соперники
+  const opp=document.getElementById('opponents'); opp.innerHTML='';
+  state.players.forEach((p,i)=>{
+    if(p.id===myId) return;
+    const el=document.createElement('div');
+    el.className='opp-badge'+(i===state.attackerIdx?' attacker':'')+(i===state.defenderIdx?' defender':'')+(p.out?' out':'');
+    el.innerHTML=renderAvatarHTML(p)+`<span>${p.name} (${p.hand.length})</span>`;
+    opp.appendChild(el);
+  });
+  // стол
+  const tc=document.getElementById('table-cards'); tc.innerHTML='';
+  state.table.forEach(pair=>{
+    const wrap=document.createElement('div'); wrap.className='pair';
+    wrap.innerHTML=cardHTML(pair.attack)+cardHTML(pair.defense||{suit:'',rank:'',val:0,isBack:true});
+    tc.appendChild(wrap);
+  });
+  // статус
+  const isDef=state.players[state.defenderIdx]&&state.players[state.defenderIdx].id===myId;
+  document.getElementById('status-bar').textContent=
+    state.winnerMsg?state.winnerMsg:(isDef?'Ваш ход (защита)':'Ожидание хода...');
+  document.getElementById('btn-bito').style.display=(isHost&&state.table.length>0&&state.table.every(p=>p.defense))?'block':'none';
+  document.getElementById('btn-take').style.display=(!isHost&&isDef)?'block':'none';
+  document.getElementById('btn-transfer').style.display=(state.gameMode==='perevodnoy'&&isDef&&state.table.length>0)?'block':'none';
+  if(transferModeArmed) document.getElementById('btn-transfer').classList.add('btn-transfer-active');
+  else document.getElementById('btn-transfer').classList.remove('btn-transfer-active');
+  document.getElementById('btn-restart').style.display=(isHost&&state.winnerMsg)?'block':'none';
+  // рука
+  const hand=state.players.find(p=>p.id===myId);
+  const mh=document.getElementById('my-hand'); mh.innerHTML='';
+  if(hand){ hand.hand.forEach((c,idx)=>{
+    const el=document.createElement('div'); el.className='card'+(c.isJoker?' joker':'')+(c.suit===state.trump?.suit?' trump-highlight':'')+(c.suit==='\u2665'||c.suit==='\u2666'?' red':'');
+    el.innerHTML=cardHTML(c); el.onclick=()=>sendAction({type:'PLAY_CARD',cardIdx:idx,isTransfer:transferModeArmed});
+    mh.appendChild(el); }); }
+}
+
+function cardHTML(c){
+  if(!c||c.isBack) return `<div class="card" style="visibility:hidden;"></div>`;
+  const suit=c.suit||''; const rank=c.rank||'';
+  return `<div class="card-corner"><span class="card-rank">${rank}</span><span class="card-suit-sm">${suit}</span></div>`+
+         `<div class="card-center">${suit}</div>`+
+         `<div class="card-corner bottom"><span class="card-rank">${rank}</span><span class="card-suit-sm">${suit}</span></div>`;
+}
+
+// --- Кнопки ---
+document.getElementById('btn-bito').onclick=()=>sendAction({type:'BITE'});
+document.getElementById('btn-take').onclick=()=>sendAction({type:'TAKE'});
+document.getElementById('btn-transfer').onclick=()=>sendAction({type:'TRANSFER'});
+
+// --- Полифилл: старый PeerJS без window.Peer ---
+if(!window.Peer && typeof Peer!=='function'){ console.warn('PeerJS не загружен — кнопки останутся выключены.'); }
+}); // конец DOMContentLoaded
+</script>
+</body>
+</html>
