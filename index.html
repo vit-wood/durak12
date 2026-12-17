@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Fortune — Рулетка</title>
+    <style>
+        :root {
+            --bg-dark: #0b0e14;
+            --card-bg: #151b28;
+            --accent: #f59e0b;
+            --accent-hover: #d97706;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --win-color: #10b981;
+            --lose-color: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: radial-gradient(circle at 50% 0%, #1e293b 0%, var(--bg-dark) 70%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .header {
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--card-bg);
+            padding: 15px 25px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            margin-bottom: 25px;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(90deg, #f59e0b, #fbbf24);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        .balance-box {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .balance-amount {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--win-color);
+            background: rgba(16, 185, 129, 0.1);
+            padding: 8px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .reset-btn {
+            background: transparent;
+            border: 1px solid var(--text-muted);
+            color: var(--text-muted);
+            padding: 6px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: 0.2s;
+        }
+
+        .reset-btn:hover {
+            color: var(--text-main);
+            border-color: var(--text-main);
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            align-items: center;
+        }
+
+        @media (max-width: 768px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Блок колеса */
+        .wheel-section {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.6);
+        }
+
+        .wheel-wrapper {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 0 0 8px #1e293b, 0 0 30px rgba(245, 158, 11, 0.25);
+        }
+
+        /* Указатель сверху */
+        .pointer {
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 16px solid transparent;
+            border-right: 16px solid transparent;
+            border-top: 28px solid #f59e0b;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.6));
+            z-index: 10;
+        }
+
+        /* Центральная кнопка-заглушка */
+        .wheel-center {
+            position: absolute;
+            width: 54px;
+            height: 54px;
+            background: radial-gradient(circle, #334155, #0f172a);
+            border: 4px solid #f59e0b;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: 0 0 15px rgba(0,0,0,0.8);
+        }
+
+        /* Панель управления */
+        .controls-section {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .status-banner {
+            text-align: center;
+            padding: 14px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.04);
+            font-size: 1.1rem;
+            font-weight: 600;
+            min-height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .status-win {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+
+        .status-lose {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+
+        .bet-group label {
+            display: block;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+
+        .bet-input-wrapper {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            background: #0b0e14;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--text-main);
+            padding: 12px 15px;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            outline: none;
+        }
+
+        input[type="number"]:focus {
+            border-color: var(--accent);
+        }
+
+        .quick-bets {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+
+        .quick-btn {
+            background: #1e293b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-main);
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+
+        .quick-btn:hover {
+            background: #334155;
+        }
+
+        .spin-btn {
+            width: 100%;
+            padding: 16px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #0b0e14;
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        .spin-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(245, 158, 11, 0.6);
+        }
+
+        .spin-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Таблица шансов */
+        .odds-table {
+            margin-top: 5px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding-top: 15px;
+        }
+
+        .odds-title {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .odds-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        .odd-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+        }
+
+        .odd-badge {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        /* История игр */
+        .history-bar {
+            width: 100%;
+            max-width: 900px;
+            margin-top: 20px;
+            background: var(--card-bg);
+            padding: 12px 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            overflow-x: auto;
+        }
+
+        .history-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .history-list {
+            display: flex;
+            gap: 8px;
+        }
+
+        .history-pill {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #fff;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo">NEON ROULETTE</div>
+        <div class="balance-box">
+            <div class="balance-amount"><span id="balance">1000</span> ₽</div>
+            <button class="reset-btn" onclick="resetBalance()" title="Сбросить баланс до 1000">Сброс</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- Колесо -->
+        <div class="wheel-section">
+            <div class="wheel-wrapper">
+                <div class="pointer"></div>
+                <canvas id="wheelCanvas" width="400" height="400"></canvas>
+                <div class="wheel-center"></div>
+            </div>
+        </div>
+
+        <!-- Управление -->
+        <div class="controls-section">
+            <div id="statusBanner" class="status-banner">Сделайте ставку и крутите колесо!</div>
+
+            <div class="bet-group">
+                <label for="betInput">Сумма ставки (₽)</label>
+                <div class="bet-input-wrapper">
+                    <input type="number" id="betInput" value="100" min="10" step="10">
+                </div>
+                <div class="quick-bets">
+                    <button class="quick-btn" onclick="adjustBet(0.5)">½</button>
+                    <button class="quick-btn" onclick="adjustBet(2)">x2</button>
+                    <button class="quick-btn" onclick="setBet(500)">500</button>
+                    <button class="quick-btn" onclick="setMaxBet()">MAX</button>
+                </div>
+            </div>
+
+            <button id="spinBtn" class="spin-btn" onclick="spinWheel()">Крутить рулетку</button>
+
+            <div class="odds-table">
+                <div class="odds-title">Шансы выпадения секторов</div>
+                <div class="odds-grid" id="oddsGrid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="history-bar">
+        <span class="history-label">Последние выпадения:</span>
+        <div class="history-list" id="historyList"></div>
+    </div>
+
+    <script>
+        // ==========================================
+        // НАСТРОЙКИ СЕКТОРОВ И ШАНСОВ ВЫПАДЕНИЯ
+        // ==========================================
+        // weight — вес (чем больше число, тем чаще выпадает сектор)
+        // multiplier — множитель ставки (0 = проигрыш)
+        const sectors = [
+            { label: "0x",   multiplier: 0,   weight: 35, color: "#334155" }, // Частый пустой сектор
+            { label: "1.5x", multiplier: 1.5, weight: 25, color: "#2563eb" }, // Синий
+            { label: "0x",   multiplier: 0,   weight: 35, color: "#1e293b" }, // Частый пустой сектор
+            { label: "2x",   multiplier: 2,   weight: 18, color: "#059669" }, // Зеленый
+            { label: "0.5x", multiplier: 0.5, weight: 20, color: "#475569" }, // Возврат половины
+            { label: "3x",   multiplier: 3,   weight: 10, color: "#7c3aed" }, // Фиолетовый
+            { label: "0x",   multiplier: 0,   weight: 30, color: "#334155" }, // Пустой
+            { label: "5x",   multiplier: 5,   weight: 5,  color: "#d97706" }, // Редкий оранжевый
+            { label: "1.2x", multiplier: 1.2, weight: 28, color: "#0284c7" }, // Голубой
+            { label: "10x",  multiplier: 10,  weight: 2,  color: "#dc2626" }  // Джекпот (очень редкий)
+        ];
+
+        // Инициализация состояния
+        let balance = parseFloat(localStorage.getItem('roulette_balance')) || 1000;
+        let isSpinning = false;
+        let currentRotation = 0; // в радианах
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const balanceEl = document.getElementById('balance');
+        const betInput = document.getElementById('betInput');
+        const spinBtn = document.getElementById('spinBtn');
+        const statusBanner = document.getElementById('statusBanner');
+        const historyList = document.getElementById('historyList');
+        const oddsGrid = document.getElementById('oddsGrid');
+
+        const numSectors = sectors.length;
+        const arcSize = (2 * Math.PI) / numSectors;
+
+        // Обновление UI баланса
+        function updateBalanceUI() {
+            balanceEl.textContent = Math.floor(balance);
+            localStorage.setItem('roulette_balance', balance);
+        }
+
+        function resetBalance() {
+            if (isSpinning) return;
+            balance = 1000;
+            updateBalanceUI();
+            setStatus("Баланс восстановлен до 1000 ₽", "");
+        }
+
+        function setStatus(text, type) {
+            statusBanner.textContent = text;
+            statusBanner.className = "status-banner";
+            if (type === "win") statusBanner.classList.add("status-win");
+            if (type === "lose") statusBanner.classList.add("status-lose");
+        }
+
+        // Быстрые кнопки ставок
+        function adjustBet(factor) {
+            if (isSpinning) return;
+            let val = Math.floor((parseFloat(betInput.value) || 0) * factor);
+            if (val < 10) val = 10;
+            if (val > balance) val = Math.floor(balance);
+            betInput.value = val;
+        }
+
+        function setBet(amount) {
+            if (isSpinning) return;
+            betInput.value = Math.min(amount, Math.floor(balance));
+        }
+
+        function setMaxBet() {
+            if (isSpinning) return;
+            betInput.value = Math.floor(balance);
+        }
+
+        // Отрисовка колеса
+        function drawWheel() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = centerX - 6;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < numSectors; i++) {
+                // Смещаем угол так, чтобы 0-й сектор начинался сверху (-PI/2)
+                const startAngle = currentRotation + i * arcSize - Math.PI / 2;
+                const endAngle = startAngle + arcSize;
+
+                // Сектор
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+                ctx.fillStyle = sectors[i].color;
+                ctx.fill();
+
+                // Разделительная линия
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
+                ctx.stroke();
+
+                // Текст множителя
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + arcSize / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 20px Segoe UI, sans-serif";
+                ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+                ctx.shadowBlur = 4;
+                ctx.fillText(sectors[i].label, radius - 22, 7);
+                ctx.restore();
+            }
+        }
+
+        // Выбор сектора на основе весов (шансов)
+        function getWeightedRandomIndex() {
+            const totalWeight = sectors.reduce((sum, item) => sum + item.weight, 0);
+            let random = Math.random() * totalWeight;
+
+            for (let i = 0; i < sectors.length; i++) {
+                if (random < sectors[i].weight) {
+                    return i;
+                }
+                random -= sectors[i].weight;
+            }
+            return 0;
+        }
+
+        // Запуск вращения
+        function spinWheel() {
+            if (isSpinning) return;
+
+            const bet = parseFloat(betInput.value);
+            if (isNaN(bet) || bet <= 0) {
+                setStatus("Введите корректную сумму ставки!", "lose");
+                return;
+            }
+            if (bet > balance) {
+                setStatus("Недостаточно средств на балансе!", "lose");
+                return;
+            }
+
+            // Списываем ставку
+            balance -= bet;
+            updateBalanceUI();
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            setStatus("Колесо крутится...", "");
+
+            // Заранее определяем выигрышный индекс по весам
+            const winningIndex = getWeightedRandomIndex();
+
+            // Вычисляем целевой угол остановки
+            // Указатель находится сверху (-PI / 2). Чтобы центр winningIndex оказался под указателем:
+            // currentRotation + winningIndex * arcSize + arcSize / 2 === 0 (mod 2*PI)
+            const extraSpins = 6 + Math.floor(Math.random() * 4); // 6-9 полных оборотов
+            // Небольшое случайное смещение внутри самого сектора для реалистичности
+            const randomOffsetWithinSector = (Math.random() - 0.5) * (arcSize * 0.7);
+
+            const targetSectorCenter = winningIndex * arcSize + arcSize / 2 + randomOffsetWithinSector;
+            const currentMod = currentRotation % (2 * Math.PI);
+            let targetRotation = currentRotation - currentMod + (extraSpins * 2 * Math.PI) - targetSectorCenter;
+
+            if (targetRotation <= currentRotation) {
+                targetRotation += 2 * Math.PI;
+            }
+
+            const startRotation = currentRotation;
+            const totalDelta = targetRotation - startRotation;
+            const duration = 4500; // 4.5 секунды вращения
+            const startTime = performance.now();
+
+            // Функция плавного замедления (easeOutQuart)
+            function easeOutQuart(t) {
+                return 1 - Math.pow(1 - t, 4);
+            }
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easedProgress = easeOutQuart(progress);
+
+                currentRotation = startRotation + totalDelta * easedProgress;
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    finishSpin(winningIndex, bet);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Завершение раунда
+        function finishSpin(index, bet) {
+            isSpinning = false;
+            spinBtn.disabled = false;
+
+            const result = sectors[index];
+            const winAmount = Math.floor(bet * result.multiplier);
+
+            if (winAmount > 0) {
+                balance += winAmount;
+                updateBalanceUI();
+                if (result.multiplier >= 1) {
+                    setStatus(`Выпало ${result.label}! Выигрыш: +${winAmount} ₽`, "win");
+                } else {
+                    setStatus(`Выпало ${result.label}. Возврат: ${winAmount} ₽`, "");
+                }
+            } else {
+                setStatus(`Выпало ${result.label}. Ставка не сыграла.`, "lose");
+            }
+
+            addHistory(result);
+        }
+
+        // Добавление в ленту истории
+        function addHistory(sector) {
+            const pill = document.createElement('div');
+            pill.className = 'history-pill';
+            pill.style.backgroundColor = sector.color;
+            pill.textContent = sector.label;
+            historyList.prepend(pill);
+
+            if (historyList.children.length > 12) {
+                historyList.removeChild(historyList.lastChild);
+            }
+        }
+
+        // Отображение реальных процентов шансов в таблице
+        function renderOddsTable() {
+            const totalWeight = sectors.reduce((sum, s) => sum + s.weight, 0);
+            // Группируем одинаковые множители для красивого вывода
+            const grouped = {};
+            sectors.forEach(s => {
+                if (!grouped[s.label]) {
+                    grouped[s.label] = { weight: 0, color: s.color };
+                }
+                grouped[s.label].weight += s.weight;
+            });
+
+            oddsGrid.innerHTML = '';
+            for (const [label, data] of Object.entries(grouped)) {
+                const percent = ((data.weight / totalWeight) * 100).toFixed(1);
+                const item = document.createElement('div');
+                item.className = 'odd-item';
+                item.innerHTML = `
+                    <span><span class="odd-badge" style="background:${data.color}"></span><b>${label}</b></span>
+                    <span style="color: var(--text-muted)">${percent}%</span>
+                `;
+                oddsGrid.appendChild(item);
+            }
+        }
+
+        // Старт
+        updateBalanceUI();
+        renderOddsTable();
+        drawWheel();
+    </script>
+</body>
+</html>
